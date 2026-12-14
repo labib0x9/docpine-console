@@ -12,14 +12,16 @@ import type {
 } from "./types";
 
 export class ApiError extends Error {
+  /** HTTP status code. */
   status: number;
-  apiError: string;
+  /** Machine-readable error code from the API's `error` field, e.g. `active_run_exists`. */
+  code: string;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code = "") {
     super(message);
     this.name = "ApiError";
     this.status = status;
-    this.apiError = message;
+    this.code = code;
   }
 }
 
@@ -27,6 +29,25 @@ let unauthorizedHandler: (() => void) | null = null;
 
 export function setUnauthorizedHandler(handler: (() => void) | null) {
   unauthorizedHandler = handler;
+}
+
+/** Builds an ApiError from a failed response, preferring the human-readable `message`. */
+export async function errorFromResponse(response: Response): Promise<ApiError> {
+  let message = `HTTP ${response.status} ${response.statusText}`.trim();
+  let code = "";
+  try {
+    const body = (await response.json()) as Partial<ApiErrorResponse>;
+    if (body && typeof body.error === "string") {
+      code = body.error;
+      message = body.error;
+    }
+    if (body && typeof body.message === "string" && body.message) {
+      message = body.message;
+    }
+  } catch {
+    // Not JSON: keep the status text.
+  }
+  return new ApiError(response.status, message, code);
 }
 
 async function request<T>(
@@ -47,15 +68,7 @@ async function request<T>(
   });
 
   if (!response.ok) {
-    let errorMessage = `HTTP ${response.status} ${response.statusText}`;
-    try {
-      const errJson = (await response.json()) as ApiErrorResponse;
-      if (errJson && typeof errJson.error === "string") {
-        errorMessage = errJson.error;
-      }
-    } catch {
-      // Not JSON, fallback to status text
-    }
+    const error = await errorFromResponse(response);
 
     if (response.status === 401) {
       if (unauthorizedHandler) {
@@ -65,7 +78,7 @@ async function request<T>(
       }
     }
 
-    throw new ApiError(response.status, errorMessage);
+    throw error;
   }
 
   // If 204 No Content, return empty object / undefined
@@ -112,32 +125,55 @@ export const api = {
   },
 
   /**
-   * List available labs.
+   * List available labs. Public.
    */
   async getLabs(): Promise<Lab[]> {
     return request<Lab[]>("/v1/labs");
   },
 
   /**
-   * Create and enqueue a lab run.
+   * One lab. Public.
+   */
+  async getLab(labId: number): Promise<Lab> {
+    return request<Lab>(`/v1/labs/${labId}`);
+  },
+
+  /**
+   * Create and enqueue a lab run. Without `githubRepo` the user's saved
+   * repository is used.
    */
   async createRun(
     labId: number,
-    githubRepo: string,
+    githubRepo?: string,
     turnstileToken?: string
   ): Promise<LabRun> {
-    const payload: CreateRunRequest = { github_repo: githubRepo };
     const headers: Record<string, string> = {};
-
     if (turnstileToken) {
       headers["CF-Turnstile-Response"] = turnstileToken;
     }
+    const repo = githubRepo?.trim();
+    const payload: CreateRunRequest | undefined = repo ? { github_repo: repo } : undefined;
 
     return request<LabRun>(`/v1/labs/${labId}/runs`, {
       method: "POST",
       headers,
-      body: JSON.stringify(payload),
+      body: payload ? JSON.stringify(payload) : undefined,
     });
+  },
+
+  /**
+   * The caller's most recent runs across all labs, newest first (limit 1-100).
+   */
+  async listRuns(limit?: number): Promise<LabRun[]> {
+    const query = limit ? `?limit=${limit}` : "";
+    return request<LabRun[]>(`/v1/runs${query}`);
+  },
+
+  /**
+   * One of the caller's runs by id alone; use its `lab_id` for lab-scoped calls.
+   */
+  async findRun(runId: number): Promise<LabRun> {
+    return request<LabRun>(`/v1/runs/${runId}`);
   },
 
   /**

@@ -13,12 +13,14 @@ import {
   Calendar,
   AlertCircle,
   Clock,
+  LogIn,
 } from "lucide-react";
 import { ConsoleShell } from "@/components/ConsoleShell";
 import { TurnstileWidget, TurnstileWidgetRef } from "@/components/TurnstileWidget";
 import { RunTable } from "@/components/RunTable";
 import { ApiError } from "@/components/ApiError";
 import { useToast } from "@/components/Toast";
+import { useAuth } from "@/components/AuthProvider";
 import { api, ApiError as ApiErrorClass } from "@/lib/api";
 import { isValidGithubRepo, formatDate } from "@/lib/format";
 import { IS_TURNSTILE_ENABLED } from "@/lib/env";
@@ -29,6 +31,7 @@ export default function LabDetailPage() {
   const labId = Number(params?.id);
   const router = useRouter();
   const { success, error: toastError } = useToast();
+  const { user } = useAuth();
 
   const [lab, setLab] = useState<Lab | null>(null);
   const [runs, setRuns] = useState<LabRun[]>([]);
@@ -43,22 +46,19 @@ export default function LabDetailPage() {
   const turnstileRef = useRef<TurnstileWidgetRef>(null);
 
   const loadLabData = useCallback(async () => {
-    if (!labId || isNaN(labId)) return;
     setLoading(true);
     setError(null);
 
     try {
-      // 1. Fetch all labs and find this one
-      const [allLabs, runsData, userRepoData] = await Promise.all([
-        api.getLabs(),
-        api.getLabRuns(labId).catch(() => [] as LabRun[]),
-        api.getUserRepo().catch(() => ({ github_repo: "" })),
-      ]);
-
-      const foundLab = allLabs.find((l) => l.id === labId);
-      if (!foundLab) {
-        throw new ApiErrorClass(404, `Lab #${labId} not found`);
+      if (!Number.isInteger(labId) || labId <= 0) {
+        throw new ApiErrorClass(404, "Invalid lab ID");
       }
+      // The lab itself is public; runs and the saved repo need a session.
+      const [foundLab, runsData, userRepoData] = await Promise.all([
+        api.getLab(labId),
+        user ? api.getLabRuns(labId) : Promise.resolve([] as LabRun[]),
+        user ? api.getUserRepo() : Promise.resolve({ github_repo: "" }),
+      ]);
 
       setLab(foundLab);
       setRuns(runsData);
@@ -72,7 +72,7 @@ export default function LabDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [labId]);
+  }, [labId, user]);
 
   useEffect(() => {
     loadLabData();
@@ -108,20 +108,19 @@ export default function LabDetailPage() {
     try {
       const run = await api.createRun(lab.id, trimmed, turnstileToken || undefined);
       success(`Run #${run.id} started successfully!`);
-      // Navigate to /runs/[runID]?labId=[id]
-      router.push(`/runs/${run.id}?labId=${lab.id}`);
+      router.push(`/runs/${run.id}`);
     } catch (err: unknown) {
       let msg = "Failed to start run.";
       if (err instanceof ApiErrorClass) {
-        msg = err.apiError;
-        if (err.status === 428) {
-          msg = "Security verification required. Please complete the Turnstile widget below.";
-          turnstileRef.current?.reset();
-          setTurnstileToken("");
-        }
+        msg = err.status === 428
+          ? "Security verification required. Please complete the Turnstile widget below."
+          : err.message;
       } else if (err instanceof Error) {
         msg = err.message;
       }
+      // Turnstile tokens are single-use and the backend consumes it before other checks.
+      turnstileRef.current?.reset();
+      setTurnstileToken("");
 
       setSubmitError(msg);
       toastError(msg);
@@ -238,6 +237,26 @@ export default function LabDetailPage() {
         </div>
 
         {/* Start Run Form Card */}
+        {!user ? (
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 className="text-base font-semibold text-zinc-100 flex items-center gap-2">
+                <Play className="w-4 h-4 text-emerald-400" />
+                <span>Run this lab</span>
+              </h3>
+              <p className="mt-1 text-xs font-mono text-zinc-400">
+                Sign in with GitHub to run these tests against your repository.
+              </p>
+            </div>
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium text-xs bg-emerald-500 hover:bg-emerald-400 text-zinc-950 transition-all font-mono shrink-0"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>Sign in to run tests</span>
+            </Link>
+          </div>
+        ) : (
         <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 sm:p-8 backdrop-blur-xl shadow-xl">
           <div className="mb-4">
             <h3 className="text-base font-semibold text-zinc-100 flex items-center gap-2">
@@ -252,7 +271,7 @@ export default function LabDetailPage() {
 
           <form onSubmit={handleStartRun} className="space-y-4">
             <div>
-              <label className="block text-xs font-mono font-medium text-zinc-300 mb-1.5">
+              <label htmlFor="run-repo" className="block text-xs font-mono font-medium text-zinc-300 mb-1.5">
                 Target GitHub Repository
               </label>
               <div className="relative">
@@ -260,6 +279,7 @@ export default function LabDetailPage() {
                   <GitBranch className="w-4 h-4" />
                 </div>
                 <input
+                  id="run-repo"
                   type="text"
                   value={repo}
                   onChange={(e) => {
@@ -333,8 +353,10 @@ export default function LabDetailPage() {
             </div>
           </form>
         </div>
+        )}
 
         {/* Runs History for this Lab */}
+        {user && (
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-semibold text-zinc-100 tracking-tight">
@@ -349,6 +371,7 @@ export default function LabDetailPage() {
             emptyMessage={`No runs recorded for ${lab.name} yet.`}
           />
         </section>
+        )}
       </div>
     </ConsoleShell>
   );

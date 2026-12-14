@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { LogOut, Activity, Menu, GitBranch } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { useToast } from "./Toast";
@@ -66,9 +67,11 @@ export function TopBar({ title = "Console", onToggleSidebar }: TopBarProps) {
 
       <div className="flex items-center gap-4">
         {/* Backend health status badge */}
-        <div
+        <button
+          type="button"
           className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono border transition-colors cursor-pointer"
           title={`Backend API Health: ${health}`}
+          aria-label={`Backend API health: ${health}. Click to re-check.`}
           onClick={checkHealth}
         >
           {health === "ok" ? (
@@ -93,7 +96,7 @@ export function TopBar({ title = "Console", onToggleSidebar }: TopBarProps) {
               </span>
             </>
           )}
-        </div>
+        </button>
 
         {/* User profile & Logout */}
         {user ? (
@@ -129,13 +132,13 @@ export function TopBar({ title = "Console", onToggleSidebar }: TopBarProps) {
             </button>
           </div>
         ) : (
-          <a
+          <Link
             href="/login"
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition-colors"
           >
             <GitBranch className="w-3.5 h-3.5" />
             Sign In
-          </a>
+          </Link>
         )}
       </div>
     </header>

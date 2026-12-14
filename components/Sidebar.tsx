@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useAuth } from "./AuthProvider";
 import {
   LayoutDashboard,
   FlaskConical,
@@ -19,7 +20,7 @@ interface SidebarProps {
 
 const navItems = [
   {
-    name: "Dashboard",
+    name: "Home",
     href: "/",
     icon: LayoutDashboard,
   },
@@ -32,16 +33,19 @@ const navItems = [
     name: "Runs",
     href: "/runs",
     icon: PlaySquare,
+    auth: true,
   },
   {
     name: "Settings",
     href: "/settings",
     icon: Settings,
+    auth: true,
   },
 ];
 
 export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   const pathname = usePathname();
+  const { user } = useAuth();
 
   const isLinkActive = (href: string) => {
     if (href === "/") {
@@ -98,7 +102,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
 
         {/* Navigation list */}
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {navItems.map((item) => {
+          {navItems.filter((item) => user || !item.auth).map((item) => {
             const Icon = item.icon;
             const active = isLinkActive(item.href);
 
@@ -132,10 +136,6 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
           <div className="flex items-center justify-between px-2 py-1">
             <span>Protocol</span>
             <span className="text-zinc-400">SSE / REST</span>
-          </div>
-          <div className="flex items-center justify-between px-2 py-1">
-            <span>Container Isolation</span>
-            <span className="text-emerald-500">Active</span>
           </div>
         </div>
       </aside>

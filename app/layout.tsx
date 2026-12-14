@@ -1,27 +1,29 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Outfit } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import { ToastProvider } from "@/components/Toast";
 
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+// Self-hosted variable fonts so builds don't need network access.
+const inter = localFont({
+  src: "./fonts/Inter-latin.woff2",
+  weight: "400 700",
   variable: "--font-inter",
   display: "swap",
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  style: ["normal", "italic"],
+const jetbrainsMono = localFont({
+  src: [
+    { path: "./fonts/JetBrainsMono-latin.woff2", weight: "400 700", style: "normal" },
+    { path: "./fonts/JetBrainsMono-Italic-latin.woff2", weight: "400 700", style: "italic" },
+  ],
   variable: "--font-jetbrains-mono",
   display: "swap",
 });
 
-const outfit = Outfit({
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
+const outfit = localFont({
+  src: "./fonts/Outfit-latin.woff2",
+  weight: "500 800",
   variable: "--font-outfit",
   display: "swap",
 });

@@ -1,15 +1,42 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { GitBranch, Terminal, ShieldCheck, Cpu, Radio } from "lucide-react";
+import React, { Suspense, useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { GitBranch, Terminal, ShieldCheck, Cpu, Radio, AlertCircle } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { TurnstileWidget } from "@/components/TurnstileWidget";
 import { API_BASE, IS_TURNSTILE_ENABLED } from "@/lib/env";
 
+// Codes the API's OAuth callback appends as ?error= when sign-in fails.
+const LOGIN_ERRORS: Record<string, string> = {
+  access_denied: "GitHub sign-in was cancelled.",
+  invalid_request: "The sign-in response from GitHub was incomplete. Please try again.",
+  invalid_state: "Your sign-in attempt expired or was started in another tab. Please try again.",
+  github_unavailable: "GitHub could not be reached to complete sign-in. Please try again shortly.",
+  login_failed: "Sign-in failed on our side. Please try again.",
+};
+
 export default function LoginPage() {
+  return (
+    <Suspense fallback={<Spinner />}>
+      <LoginContent />
+    </Suspense>
+  );
+}
+
+function Spinner() {
+  return (
+    <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
+      <div className="w-8 h-8 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 animate-spin" />
+    </div>
+  );
+}
+
+function LoginContent() {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const errorCode = useSearchParams()?.get("error");
+  const loginError = errorCode ? LOGIN_ERRORS[errorCode] ?? LOGIN_ERRORS.login_failed : null;
   const [turnstileToken, setTurnstileToken] = useState<string>("");
 
   useEffect(() => {
@@ -19,11 +46,7 @@ export default function LoginPage() {
   }, [user, loading, router]);
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
-        <div className="w-8 h-8 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 animate-spin" />
-      </div>
-    );
+    return <Spinner />;
   }
 
   return (
@@ -56,6 +79,16 @@ export default function LoginPage() {
               suites, and stream execution output.
             </p>
           </div>
+
+          {loginError && (
+            <div
+              role="alert"
+              className="mb-4 flex items-start gap-2 text-xs font-mono text-red-300 bg-red-950/30 border border-red-900/50 p-3 rounded-lg"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-px" />
+              <span>{loginError}</span>
+            </div>
+          )}
 
           {/* Turnstile / OAuth Form */}
           {IS_TURNSTILE_ENABLED ? (

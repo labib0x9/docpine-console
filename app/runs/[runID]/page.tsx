@@ -1,7 +1,7 @@
 "use client";
 
-import React, { Suspense, useEffect, useState, useCallback, useRef } from "react";
-import { useParams, useSearchParams } from "next/navigation";
+import React, { useEffect, useState, useCallback, useRef } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -25,19 +25,16 @@ import {
   RunEventSourceController,
   SseConnectionState,
 } from "@/lib/sse";
-import { formatDate, formatDuration } from "@/lib/format";
+import { formatDate, formatDuration, extractRepoShortName } from "@/lib/format";
 import type { Lab, LabRun, RunStatus } from "@/lib/types";
 
-function RunDetailContent() {
+const MAX_RECONNECTS = 6;
+
+export default function RunDetailPage() {
   const params = useParams();
-  const searchParams = useSearchParams();
   const runId = Number(params?.runID);
 
-  const [labId, setLabId] = useState<number | null>(() => {
-    const qLab = searchParams?.get("labId");
-    return qLab ? Number(qLab) : null;
-  });
-
+  const [labId, setLabId] = useState<number | null>(null);
   const [run, setRun] = useState<LabRun | null>(null);
   const [lab, setLab] = useState<Lab | null>(null);
   const [status, setStatus] = useState<RunStatus>("queued");
@@ -50,76 +47,149 @@ function RunDetailContent() {
   // SSE streaming states
   const [connectionState, setConnectionState] =
     useState<SseConnectionState>("closed");
+  const [reconnectsLeft, setReconnectsLeft] = useState(MAX_RECONNECTS);
   const sseRef = useRef<RunEventSourceController | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const aliveRef = useRef(false);
 
-  // 1. Initial lookup of lab and run
+  // Output chunks are buffered and flushed at most once per animation frame, so a
+  // chatty run re-renders the terminal ~60 times a second instead of once per chunk.
+  const pendingRef = useRef("");
+  const frameRef = useRef<number | null>(null);
+
+  const cancelFlush = useCallback(() => {
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+    frameRef.current = null;
+    pendingRef.current = "";
+  }, []);
+
+  const appendOutput = useCallback((chunk: string) => {
+    pendingRef.current += chunk;
+    if (frameRef.current !== null) return;
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null;
+      const pending = pendingRef.current;
+      pendingRef.current = "";
+      if (pending) setOutput((prev) => prev + pending);
+    });
+  }, []);
+
+  /** Replaces everything shown so far (terminal events carry the full output). */
+  const replaceOutput = useCallback(
+    (text: string) => {
+      cancelFlush();
+      setOutput(text);
+    },
+    [cancelFlush]
+  );
+
+  const stopStream = useCallback(() => {
+    if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    retryTimerRef.current = null;
+    sseRef.current?.close();
+    sseRef.current = null;
+    cancelFlush();
+  }, [cancelFlush]);
+
+  // Reconcile run metadata (server timestamps) and persisted output.
+  const reconcile = useCallback(
+    async (lId: number, rId: number) => {
+      const [latestRun, latestResult] = await Promise.all([
+        api.getRun(lId, rId),
+        api.getRunResult(lId, rId).catch(() => null),
+      ]);
+      setRun(latestRun);
+      setStatus(latestRun.status);
+      const persisted = latestResult?.results;
+      if (persisted) {
+        replaceOutput(persisted);
+        if (latestRun.status === "failed") setErrorPayload(persisted);
+      }
+    },
+    [replaceOutput]
+  );
+
+  const startSseStream = useCallback(
+    function connect(lId: number, rId: number, attempt = 0) {
+      stopStream();
+
+      // The API replays hub history on every connection, so start from a clean terminal.
+      setOutput("");
+      setErrorPayload(null);
+
+      const finish = (final: "passed" | "failed", fullOutput: string) => {
+        // The terminal event carries the whole output: replace, don't append.
+        if (fullOutput) replaceOutput(fullOutput);
+        setErrorPayload(final === "failed" ? fullOutput || null : null);
+        setStatus(final);
+        reconcile(lId, rId).catch((err) => console.warn("Result reconcile failed:", err));
+      };
+
+      sseRef.current = connectRunEventSource(lId, rId, {
+        onStatus: (newStatus) => {
+          setStatus(newStatus);
+          if (newStatus === "running") {
+            api.getRun(lId, rId).then(setRun).catch(() => {});
+          }
+        },
+        onOutput: appendOutput,
+        onResult: (text) => finish("passed", text),
+        onFailed: (text) => finish("failed", text),
+        onConnectionChange: (st) => {
+          setConnectionState(st);
+          if (st === "open") {
+            attempt = 0;
+            setReconnectsLeft(MAX_RECONNECTS);
+          } else if (st === "error") {
+            if (attempt >= MAX_RECONNECTS) {
+              setReconnectsLeft(0);
+              return;
+            }
+            const delay = Math.min(1000 * 2 ** attempt, 30000);
+            setReconnectsLeft(MAX_RECONNECTS - attempt - 1);
+            retryTimerRef.current = setTimeout(() => connect(lId, rId, attempt + 1), delay);
+          }
+        },
+      });
+    },
+    [stopStream, reconcile, replaceOutput, appendOutput]
+  );
+
+  // Resolve run + lab with one request each, then decide once whether to stream.
   const resolveRunAndLab = useCallback(async () => {
-    if (!runId || isNaN(runId)) return;
+    stopStream();
     setLoading(true);
     setPageError(null);
 
     try {
-      const allLabs = await api.getLabs();
-
-      let targetLabId = labId;
-      let targetRun: LabRun | null = null;
-
-      // If labId was in query string, verify it
-      if (targetLabId) {
-        try {
-          targetRun = await api.getRun(targetLabId, runId);
-        } catch {
-          // If not found in this lab, search other labs
-          targetLabId = null;
-        }
+      if (!Number.isInteger(runId) || runId <= 0) {
+        throw new ApiErrorClass(404, "Invalid run ID");
       }
-
-      // If labId not known or not found, scan all labs
-      if (!targetRun) {
-        for (const l of allLabs) {
-          try {
-            const r = await api.getRun(l.id, runId);
-            if (r && r.id === runId) {
-              targetRun = r;
-              targetLabId = l.id;
-              break;
-            }
-          } catch {
-            // continue checking next lab
-          }
-        }
-      }
-
-      if (!targetRun || !targetLabId) {
-        throw new ApiErrorClass(404, `Run #${runId} not found in any lab.`);
-      }
-
-      const foundLab = allLabs.find((l) => l.id === targetLabId) || {
-        id: targetLabId,
-        name: `Lab #${targetLabId}`,
-        tests: [],
-        created_at: "",
-        updated_at: "",
-      };
+      const targetRun = await api.findRun(runId);
+      const targetLabId = targetRun.lab_id;
+      const targetLab = await api.getLab(targetLabId).catch(() => null);
 
       setLabId(targetLabId);
       setRun(targetRun);
-      setLab(foundLab);
-      setStatus(targetRun.status);
-
-      // If run already has a terminal status, fetch persisted result
-      if (targetRun.status === "passed" || targetRun.status === "failed") {
-        try {
-          const res = await api.getRunResult(targetLabId, runId);
-          if (res && res.results) {
-            setOutput(res.results);
-            if (targetRun.status === "failed") {
-              setErrorPayload(res.results);
-            }
-          }
-        } catch {
-          // Result may not be stored yet or empty
+      setLab(
+        targetLab || {
+          id: targetLabId,
+          name: `Lab #${targetLabId}`,
+          tests: [],
+          created_at: "",
+          updated_at: "",
         }
+      );
+      setStatus(targetRun.status);
+      setOutput("");
+      setErrorPayload(null);
+
+      if (!aliveRef.current) return; // navigated away mid-load: don't open a stream
+      if (targetRun.status === "queued" || targetRun.status === "running") {
+        setReconnectsLeft(MAX_RECONNECTS);
+        startSseStream(targetLabId, runId);
+      } else {
+        await reconcile(targetLabId, runId);
       }
     } catch (err: unknown) {
       setPageError(
@@ -128,106 +198,23 @@ function RunDetailContent() {
     } finally {
       setLoading(false);
     }
-  }, [runId, labId]);
+  }, [runId, stopStream, startSseStream, reconcile]);
 
   useEffect(() => {
+    aliveRef.current = true;
     resolveRunAndLab();
-  }, [resolveRunAndLab]);
-
-  // 2. Connect SSE live streaming
-  const startSseStream = useCallback(
-    (lId: number, rId: number) => {
-      // Close any previous stream
-      if (sseRef.current) {
-        sseRef.current.close();
-      }
-
-      // Clear terminal on new mount/stream replay
-      setOutput("");
-      setErrorPayload(null);
-
-      const controller = connectRunEventSource(lId, rId, {
-        onStatus: (newStatus) => {
-          setStatus(newStatus);
-          setRun((prev) => (prev ? { ...prev, status: newStatus } : null));
-        },
-        onOutput: (chunk) => {
-          setOutput((prev) => prev + chunk);
-        },
-        onResult: (finalOutput) => {
-          setOutput(finalOutput || "");
-          setErrorPayload(null);
-          setStatus("passed");
-          setRun((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  status: "passed",
-                  finished_at: new Date().toISOString(),
-                }
-              : null
-          );
-        },
-        onErrorEvent: (errText) => {
-          setOutput(errText || "");
-          setErrorPayload(errText || null);
-          setStatus("failed");
-          setRun((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  status: "failed",
-                  finished_at: new Date().toISOString(),
-                }
-              : null
-          );
-        },
-        onConnectionChange: (st) => {
-          setConnectionState(st);
-        },
-      });
-
-      sseRef.current = controller;
-    },
-    []
-  );
-
-  const runStatus = run?.status;
-
-  useEffect(() => {
-    if (!labId || !runId) return;
-
-    if (runStatus === "queued" || runStatus === "running") {
-      startSseStream(labId, runId);
-    }
-
     return () => {
-      if (sseRef.current) {
-        sseRef.current.close();
-        sseRef.current = null;
-      }
+      aliveRef.current = false;
+      stopStream();
     };
-  }, [labId, runId, runStatus, startSseStream]);
+  }, [resolveRunAndLab, stopStream]);
 
   // Handle explicit result refresh
   const handleRefreshResult = async () => {
     if (!labId || !runId) return;
     setRefreshingResult(true);
     try {
-      const [latestRun, latestResult] = await Promise.all([
-        api.getRun(labId, runId),
-        api.getRunResult(labId, runId).catch(() => null),
-      ]);
-
-      setRun(latestRun);
-      setStatus(latestRun.status);
-
-      if (latestResult && latestResult.results) {
-        setOutput(latestResult.results);
-        if (latestRun.status === "failed") {
-          setErrorPayload(latestResult.results);
-        }
-      }
+      await reconcile(labId, runId);
     } catch (err) {
       console.warn("Failed to refresh result:", err);
     } finally {
@@ -237,12 +224,14 @@ function RunDetailContent() {
 
   const handleReconnect = () => {
     if (labId && runId) {
+      setReconnectsLeft(MAX_RECONNECTS);
       startSseStream(labId, runId);
     }
   };
 
   const isTerminalDone = status === "passed" || status === "failed";
   const isStreaming = connectionState === "open" && !isTerminalDone;
+  const isReconnecting = connectionState === "error" && !isTerminalDone && reconnectsLeft > 0;
 
   return (
     <ConsoleShell title={`Run #${runId}`}>
@@ -318,11 +307,7 @@ function RunDetailContent() {
 
                 <div className="flex items-center gap-3">
                   <a
-                    href={
-                      run.github_repo.startsWith("http")
-                        ? run.github_repo
-                        : `https://github.com/${run.github_repo.replace(/^github\.com\//, "")}`
-                    }
+                    href={`https://github.com/${extractRepoShortName(run.github_repo)}`}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-mono text-zinc-300 hover:text-white bg-zinc-800/80 hover:bg-zinc-800 border border-zinc-700/60 transition-colors"
@@ -433,7 +418,7 @@ function RunDetailContent() {
               output={output}
               status={status}
               isStreaming={isStreaming}
-              connectionState={connectionState}
+              connectionState={isReconnecting ? "connecting" : connectionState}
               errorPayload={errorPayload}
               onReconnect={handleReconnect}
               onRefreshResult={handleRefreshResult}
@@ -443,19 +428,5 @@ function RunDetailContent() {
         ) : null}
       </div>
     </ConsoleShell>
-  );
-}
-
-export default function RunDetailPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-zinc-950">
-          <div className="h-8 w-8 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 animate-spin" />
-        </div>
-      }
-    >
-      <RunDetailContent />
-    </Suspense>
   );
 }

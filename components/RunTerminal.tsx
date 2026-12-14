@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
   Terminal as TerminalIcon,
   Copy,
@@ -44,6 +44,15 @@ export function RunTerminal({
   const [wrapLines, setWrapLines] = useState(true);
   const [isNearBottom, setIsNearBottom] = useState(true);
 
+  // Computed once per output change (the run page batches chunks per frame),
+  // not on every unrelated re-render such as toggling wrap or the copy tick.
+  const cleanOutput = useMemo(() => stripAnsi(output), [output]);
+  const lineCount = useMemo(() => countLines(cleanOutput), [cleanOutput]);
+  const errorTail = useMemo(
+    () => (errorPayload ? stripAnsi(errorPayload).split("\n").slice(-20).join("\n") : ""),
+    [errorPayload]
+  );
+
   // Handle user scroll to determine if they are near the bottom
   const handleScroll = useCallback(() => {
     if (!terminalRef.current) return;
@@ -66,8 +75,7 @@ export function RunTerminal({
 
   const handleCopy = async () => {
     try {
-      const clean = stripAnsi(output);
-      await navigator.clipboard.writeText(clean || "No output recorded.");
+      await navigator.clipboard.writeText(cleanOutput || "No output recorded.");
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (err) {
@@ -76,8 +84,7 @@ export function RunTerminal({
   };
 
   const handleDownload = () => {
-    const clean = stripAnsi(output);
-    const blob = new Blob([clean || "No output recorded."], {
+    const blob = new Blob([cleanOutput || "No output recorded."], {
       type: "text/plain;charset=utf-8",
     });
     const url = URL.createObjectURL(blob);
@@ -102,8 +109,8 @@ export function RunTerminal({
             <h4 className="font-semibold text-xs text-red-100 uppercase tracking-wider">
               Run Execution Failed
             </h4>
-            <pre className="mt-1.5 text-xs text-red-200 font-mono whitespace-pre-wrap break-words bg-red-950/60 p-2.5 rounded border border-red-800/40">
-              {stripAnsi(errorPayload)}
+            <pre className="mt-1.5 max-h-48 overflow-y-auto text-xs text-red-200 font-mono whitespace-pre-wrap break-words bg-red-950/60 p-2.5 rounded border border-red-800/40">
+              {errorTail}
             </pre>
           </div>
         </div>
@@ -240,7 +247,7 @@ export function RunTerminal({
           }`}
         >
           {output ? (
-            output
+            cleanOutput
           ) : (
             <div className="h-full flex items-center justify-center text-zinc-600 italic select-none">
               {isStreaming ? (
@@ -278,9 +285,17 @@ export function RunTerminal({
           <span className="capitalize">Status: {status}</span>
         </div>
         <div>
-          <span>Lines: {output ? output.split("\n").length : 0}</span>
+          <span>Lines: {lineCount}</span>
         </div>
       </div>
     </div>
   );
+}
+
+/** Counts lines without allocating an array of them. */
+function countLines(text: string): number {
+  if (!text) return 0;
+  let count = 1;
+  for (let i = text.indexOf("\n"); i !== -1; i = text.indexOf("\n", i + 1)) count++;
+  return count;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { PlaySquare, Filter, Search, RotateCcw } from "lucide-react";
 import { ConsoleShell } from "@/components/ConsoleShell";
 import { RunTable } from "@/components/RunTable";
@@ -16,44 +16,29 @@ export default function RunsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
+  const requestIdRef = useRef(0);
+
   const loadRuns = useCallback(async () => {
+    const reqId = ++requestIdRef.current;
+    const isStale = () => reqId !== requestIdRef.current; // a newer filter change superseded us
     setLoading(true);
     setError(null);
 
     try {
-      // 1. Fetch labs
-      const labsData = await api.getLabs();
+      // Labs (for names and the filter) and runs in parallel; both endpoints
+      // return runs newest first.
+      const [labsData, runsData] = await Promise.all([
+        api.getLabs(),
+        selectedLabId === "all" ? api.listRuns() : api.getLabRuns(Number(selectedLabId)),
+      ]);
+      if (isStale()) return;
       setLabs(labsData);
-
-      // 2. Fetch runs depending on filter
-      if (selectedLabId === "all") {
-        if (labsData.length === 0) {
-          setRuns([]);
-        } else {
-          const promises = labsData.map((lab) =>
-            api.getLabRuns(lab.id).catch(() => [] as LabRun[])
-          );
-          const results = await Promise.all(promises);
-          const combined = results.flat();
-          combined.sort(
-            (a, b) =>
-              new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-          );
-          setRuns(combined);
-        }
-      } else {
-        const labId = Number(selectedLabId);
-        const labRuns = await api.getLabRuns(labId);
-        labRuns.sort(
-          (a, b) =>
-            new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-        );
-        setRuns(labRuns);
-      }
+      setRuns(runsData);
     } catch (err: unknown) {
+      if (isStale()) return;
       setError(err instanceof Error ? err : new Error("Failed to load runs"));
     } finally {
-      setLoading(false);
+      if (!isStale()) setLoading(false);
     }
   }, [selectedLabId]);
 

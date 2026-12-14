@@ -10,6 +10,7 @@ import {
   PlaySquare,
   RotateCcw,
   ExternalLink,
+  LogIn,
 } from "lucide-react";
 import { ConsoleShell } from "@/components/ConsoleShell";
 import { useAuth } from "@/components/AuthProvider";
@@ -17,9 +18,61 @@ import { LabCard } from "@/components/LabCard";
 import { RunTable } from "@/components/RunTable";
 import { ApiError } from "@/components/ApiError";
 import { api } from "@/lib/api";
+import { extractRepoShortName } from "@/lib/format";
 import type { Lab, LabRun } from "@/lib/types";
 
-export default function DashboardPage() {
+export default function HomePage() {
+  const { user } = useAuth();
+  return user ? <Dashboard /> : <Landing />;
+}
+
+// Anonymous homepage: browse labs freely, sign in to run tests.
+function Landing() {
+  return (
+    <ConsoleShell title="Welcome">
+      <div className="text-center pt-6">
+        <h2 className="text-2xl font-bold tracking-tight text-zinc-100 font-display">
+          Docpine Lab Runner
+        </h2>
+        <p className="mt-2 text-sm text-zinc-400">
+          Run seeded test suites against your GitHub repository in isolated containers.
+        </p>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 max-w-3xl mx-auto">
+        <Link
+          href="/login"
+          className="rounded-2xl border border-zinc-800 bg-zinc-900/60 hover:border-emerald-500/40 p-6 transition-colors group"
+        >
+          <LogIn className="w-6 h-6 text-emerald-400" />
+          <h3 className="mt-4 text-base font-semibold text-zinc-100">Sign in with GitHub</h3>
+          <p className="mt-1 text-xs font-mono text-zinc-400">
+            Save a repository, start lab runs and stream live output.
+          </p>
+          <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-emerald-400">
+            Continue <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+          </span>
+        </Link>
+        <Link
+          href="/labs"
+          className="rounded-2xl border border-zinc-800 bg-zinc-900/60 hover:border-emerald-500/40 p-6 transition-colors group"
+        >
+          <FlaskConical className="w-6 h-6 text-emerald-400" />
+          <h3 className="mt-4 text-base font-semibold text-zinc-100">Browse all labs</h3>
+          <p className="mt-1 text-xs font-mono text-zinc-400">
+            See every lab and its test commands. No account needed.
+          </p>
+          <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-emerald-400">
+            View labs <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+          </span>
+        </Link>
+      </div>
+    </ConsoleShell>
+  );
+}
+
+const RECENT_RUNS = 5;
+
+function Dashboard() {
   const { user } = useAuth();
   const [savedRepo, setSavedRepo] = useState<string | null>(null);
   const [labs, setLabs] = useState<Lab[]>([]);
@@ -31,34 +84,17 @@ export default function DashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      // 1. Fetch saved repository & labs in parallel
-      const [repoRes, labsRes] = await Promise.all([
-        api.getUserRepo().catch(() => ({ github_repo: "" })),
-        api.getLabs().catch(() => [] as Lab[]),
+      // One request each; runs come back newest first across all labs. Fetch one
+      // more than shown to know whether to offer the "All runs" link.
+      const [repoRes, labsRes, runsRes] = await Promise.all([
+        api.getUserRepo(),
+        api.getLabs(),
+        api.listRuns(RECENT_RUNS + 1),
       ]);
 
       setSavedRepo(repoRes.github_repo || null);
       setLabs(labsRes);
-
-      // 2. Fetch runs for each lab to compute recent runs across all labs
-      if (labsRes.length > 0) {
-        const runPromises = labsRes.map((lab) =>
-          api.getLabRuns(lab.id).catch(() => [] as LabRun[])
-        );
-        const runsPerLab = await Promise.all(runPromises);
-        const allRuns = runsPerLab.flat();
-
-        // Sort descending by created_at
-        allRuns.sort((a, b) => {
-          const tA = new Date(a.created_at).getTime();
-          const tB = new Date(b.created_at).getTime();
-          return tB - tA;
-        });
-
-        setRecentRuns(allRuns);
-      } else {
-        setRecentRuns([]);
-      }
+      setRecentRuns(runsRes);
     } catch (err: unknown) {
       setError(err instanceof Error ? err : new Error("Failed to load dashboard data"));
     } finally {
@@ -71,7 +107,7 @@ export default function DashboardPage() {
   }, [loadDashboardData]);
 
   const displayedLabs = labs.slice(0, 6);
-  const displayedRuns = recentRuns.slice(0, 5);
+  const displayedRuns = recentRuns.slice(0, RECENT_RUNS);
 
   return (
     <ConsoleShell title="Dashboard">
@@ -165,11 +201,7 @@ export default function DashboardPage() {
           <div className="flex items-center gap-2.5">
             {savedRepo && (
               <a
-                href={
-                  savedRepo.startsWith("http")
-                    ? savedRepo
-                    : `https://github.com/${savedRepo.replace(/^github\.com\//, "")}`
-                }
+                href={`https://github.com/${extractRepoShortName(savedRepo)}`}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono text-zinc-400 hover:text-zinc-200 border border-zinc-800 hover:border-zinc-700 bg-zinc-900/60 transition-colors"
@@ -246,12 +278,12 @@ export default function DashboardPage() {
               Latest execution attempts across your labs
             </p>
           </div>
-          {recentRuns.length > 5 && (
+          {recentRuns.length > RECENT_RUNS && (
             <Link
               href="/runs"
               className="text-xs font-medium text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-1 transition-colors"
             >
-              <span>All runs ({recentRuns.length})</span>
+              <span>All runs</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           )}

@@ -45,6 +45,13 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetRef, TurnstileWidgetPro
     const widgetIdRef = useRef<string | null>(null);
     const [token, setToken] = useState<string>("");
 
+    // Latest callbacks live in refs so inline-arrow props don't re-render the widget
+    // (that caused an endless verify -> setState -> remount loop; see commit 376e019).
+    const callbacksRef = useRef({ onVerify, onExpire, onError });
+    useEffect(() => {
+      callbacksRef.current = { onVerify, onExpire, onError };
+    });
+
     useImperativeHandle(ref, () => ({
       reset: () => {
         setToken("");
@@ -69,17 +76,17 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetRef, TurnstileWidgetPro
             callback: (resToken: string) => {
               if (!isMounted) return;
               setToken(resToken);
-              onVerify?.(resToken);
+              callbacksRef.current.onVerify?.(resToken);
             },
             "expired-callback": () => {
               if (!isMounted) return;
               setToken("");
-              onExpire?.();
+              callbacksRef.current.onExpire?.();
             },
             "error-callback": (errCode) => {
               if (!isMounted) return;
               setToken("");
-              onError?.(errCode);
+              callbacksRef.current.onError?.(errCode);
             },
           });
           widgetIdRef.current = id;
@@ -103,7 +110,7 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetRef, TurnstileWidgetPro
           };
           document.head.appendChild(script);
         } else {
-          existingScript.addEventListener("load", initWidget);
+          existingScript.addEventListener("load", initWidget, { once: true });
         }
       }
 
@@ -118,7 +125,7 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetRef, TurnstileWidgetPro
           widgetIdRef.current = null;
         }
       };
-    }, [onVerify, onExpire, onError]);
+    }, []);
 
     if (!IS_TURNSTILE_ENABLED) {
       return null;

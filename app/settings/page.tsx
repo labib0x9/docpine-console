@@ -153,12 +153,12 @@ export default function SettingsPage() {
             <div className="space-y-2 text-xs font-mono">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-lg bg-zinc-950 border border-zinc-800/80 gap-1">
                 <span className="text-zinc-400">NEXT_PUBLIC_API_BASE</span>
-                <span className="text-zinc-200">{API_BASE}</span>
+                <span className="text-zinc-200">{API_BASE || "same origin (proxied)"}</span>
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-lg bg-zinc-950 border border-zinc-800/80 gap-1">
                 <span className="text-zinc-400">NEXT_PUBLIC_SSE_BASE</span>
-                <span className="text-zinc-200">{SSE_BASE}</span>
+                <span className="text-zinc-200">{SSE_BASE || "same origin (proxied)"}</span>
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-lg bg-zinc-950 border border-zinc-800/80 gap-1">

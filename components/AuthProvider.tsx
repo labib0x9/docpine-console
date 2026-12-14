@@ -19,6 +19,12 @@ interface AuthContextValue {
   logout: () => Promise<void>;
 }
 
+// Anonymous visitors may browse the homepage and labs; everything else needs a session.
+const PUBLIC_PATHS = ["/", "/login", "/labs"];
+function isProtectedPath(pathname: string): boolean {
+  return !PUBLIC_PATHS.some((p) => pathname === p || (p !== "/" && pathname.startsWith(`${p}/`)));
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -27,12 +33,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
 
-  const handleUnauthorized = useCallback(() => {
-    setUser(null);
-    if (pathname !== "/login") {
-      router.push("/login");
-    }
-  }, [pathname, router]);
+  // Redirecting is left to the route-protection effect, so public pages stay put and
+  // concurrent 401s don't each push /login.
+  const handleUnauthorized = useCallback(() => setUser(null), []);
 
   const refreshUser = useCallback(async (): Promise<User | null> => {
     try {
@@ -41,9 +44,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return me;
     } catch (err: unknown) {
       setUser(null);
-      if (err instanceof ApiError && err.status === 401) {
-        // Handled via setUnauthorizedHandler
-      }
+      // 401 just means signed out; anything else (backend down) is worth a log line.
+      if (!(err instanceof ApiError && err.status === 401)) console.warn("Auth check failed:", err);
       return null;
     } finally {
       setLoading(false);
@@ -77,16 +79,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (loading) return;
 
-    if (!user && pathname !== "/login") {
+    if (!user && isProtectedPath(pathname)) {
       router.push("/login");
     } else if (user && pathname === "/login") {
       router.push("/");
     }
   }, [user, loading, pathname, router]);
 
+  // Hold page render (and its API calls) until /v1/me resolves; protected pages also need a user.
+  const ready = !loading && (user || !isProtectedPath(pathname));
+
   return (
     <AuthContext.Provider value={{ user, loading, refreshUser, logout }}>
-      {children}
+      {ready || pathname === "/login" ? (
+        children
+      ) : (
+        <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
+          <div className="w-8 h-8 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 animate-spin" />
+        </div>
+      )}
     </AuthContext.Provider>
   );
 }

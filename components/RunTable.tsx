@@ -83,7 +83,7 @@ export function RunTable({
                 <tr
                   key={run.id}
                   onClick={() =>
-                    router.push(`/runs/${run.id}?labId=${run.lab_id}`)
+                    router.push(`/runs/${run.id}`)
                   }
                   className="hover:bg-zinc-800/40 cursor-pointer transition-colors group"
                 >

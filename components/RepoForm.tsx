@@ -33,8 +33,8 @@ export function RepoForm({ initialRepo, onSaved }: RepoFormProps) {
           setRepo(res.github_repo);
         }
       })
-      .catch(() => {
-        // May be empty or unconfigured
+      .catch((err: unknown) => {
+        if (isMounted) setError(`Could not load saved repository: ${err instanceof Error ? err.message : "unknown error"}`);
       })
       .finally(() => {
         if (isMounted) setFetching(false);
@@ -71,7 +71,7 @@ export function RepoForm({ initialRepo, onSaved }: RepoFormProps) {
       onSaved?.(res.github_repo);
     } catch (err: unknown) {
       const msg =
-        err instanceof ApiError ? err.apiError : "Failed to save repository";
+        err instanceof ApiError ? err.message : "Failed to save repository";
       setError(msg);
       toastError(msg);
     } finally {
@@ -82,7 +82,7 @@ export function RepoForm({ initialRepo, onSaved }: RepoFormProps) {
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
-        <label className="block text-xs font-mono font-medium text-zinc-300 mb-1.5">
+        <label htmlFor="settings-repo" className="block text-xs font-mono font-medium text-zinc-300 mb-1.5">
           Default GitHub Repository
         </label>
         <div className="relative">
@@ -90,6 +90,7 @@ export function RepoForm({ initialRepo, onSaved }: RepoFormProps) {
             <GitBranch className="w-4 h-4" />
           </div>
           <input
+            id="settings-repo"
             type="text"
             value={repo}
             onChange={(e) => {

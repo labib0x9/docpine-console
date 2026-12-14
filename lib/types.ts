@@ -56,7 +56,10 @@ export type HealthResponse = {
 };
 
 export type ApiErrorResponse = {
+  /** Machine-readable code or short message. */
   error: string;
+  /** Human-readable explanation, when the API provides one (e.g. on 409). */
+  message?: string;
 };
 
-export type SseEventName = "status" | "output" | "result" | "error" | "ping";
+export type SseEventName = "status" | "output" | "result" | "failed" | "ping";

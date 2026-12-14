@@ -43,6 +43,7 @@ export function LabCard({ lab, showDetailsDefault = false }: LabCardProps) {
             <button
               type="button"
               onClick={() => setExpanded(!expanded)}
+              aria-expanded={expanded}
               className="flex items-center gap-1.5 text-xs font-mono text-zinc-400 hover:text-zinc-200 transition-colors py-1"
             >
               <span>{expanded ? "Hide test commands" : "Show test commands"}</span>

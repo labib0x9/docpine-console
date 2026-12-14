@@ -7,11 +7,11 @@
 // 2. github.com/owner/repo
 // 3. https://github.com/owner/repo[.git]
 // 4. git@github.com:owner/repo.git
+// Kept permissive (www., trailing slash, .git); the backend normalizes and decides.
 const REPO_REGEXES = [
-  /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/,
-  /^github\.com\/[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/,
-  /^https?:\/\/github\.com\/[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+(\.git)?$/,
-  /^git@github\.com:[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+(\.git)?$/,
+  /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+\/?$/,
+  /^(https?:\/\/)?(www\.)?github\.com\/[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+\/?$/,
+  /^git@github\.com:[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/,
 ];
 
 export function isValidGithubRepo(repo: string): boolean {
@@ -21,7 +21,7 @@ export function isValidGithubRepo(repo: string): boolean {
 }
 
 export function extractRepoShortName(repo: string): string {
-  const trimmed = repo.trim();
+  const trimmed = repo.trim().replace(/\/+$/, "").replace(/^(https?:\/\/)?www\./, "$1");
   if (!trimmed) return "";
 
   // Handle git@github.com:owner/repo.git

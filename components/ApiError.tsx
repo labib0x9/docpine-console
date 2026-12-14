@@ -12,11 +12,10 @@ export function ApiError({ error, onRetry, className = "" }: ApiErrorProps) {
   if (!error) return null;
 
   let status: number | null = null;
-  let message = typeof error === "string" ? error : error.message;
+  const message = typeof error === "string" ? error : error.message;
 
   if (error instanceof ApiErrorClass) {
     status = error.status;
-    message = error.apiError;
   }
 
   let title = "Error";
@@ -30,14 +29,18 @@ export function ApiError({ error, onRetry, className = "" }: ApiErrorProps) {
       message || "Invalid input or repository name. Please check and retry.";
     showRetry = false;
   } else if (status === 401) {
-    title = "Session Expired";
-    explanation = "Your session has expired. Redirecting to login...";
+    title = "Sign-in Required";
+    explanation = "You need to be signed in to view this. Please sign in with GitHub.";
     showRetry = false;
   } else if (status === 404) {
     title = "Not Found";
     explanation =
       message || "The requested resource was not found or is not owned by your account.";
     Icon = FileQuestion;
+    showRetry = false;
+  } else if (status === 409) {
+    title = "Run Already In Progress";
+    explanation = message || "You already have a run queued or running. Wait for it to finish.";
     showRetry = false;
   } else if (status === 428) {
     title = "Security Verification Required";
