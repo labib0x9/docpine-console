@@ -31,3 +31,4 @@ dist-ssr
 
 # TypeScript incremental build info
 tsconfig.tsbuildinfo
+.markdown-collab
