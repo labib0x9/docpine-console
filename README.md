@@ -14,22 +14,21 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Environment
 
-- `NEXT_PUBLIC_API_BASE`: Docpine API base URL (default: `http://localhost:8080`)
-- `NEXT_PUBLIC_SSE_BASE`: SSE base URL (default: `NEXT_PUBLIC_API_BASE`)
+- `NEXT_PUBLIC_API_BASE`: Docpine API base URL (fallback: `BACKEND_URL`, then `http://localhost:8080`)
+- `NEXT_PUBLIC_SSE_BASE`: SSE base URL (fallback: `NEXT_PUBLIC_API_BASE`, then `BACKEND_URL`, then `http://localhost:8080`)
 - `NEXT_PUBLIC_TURNSTILE_SITE_KEY`: optional Cloudflare Turnstile site key; the widget and run verification are disabled when empty
-- `BACKEND_URL`: optional backend origin for proxying `/v1/*` (e.g. `https://your-tunnel.example` — origin only, no `/v1` or trailing slash)
+- `BACKEND_URL`: optional backend origin (e.g. `https://your-tunnel.example` — origin only, no `/v1` or trailing slash). Used as fallback for `NEXT_PUBLIC_API_BASE` and `NEXT_PUBLIC_SSE_BASE` when they are empty, and for the `/v1/*` proxy rewrite below.
 
 ### Backend proxy (`BACKEND_URL`)
 
-When `BACKEND_URL` is set **at build time** (redeploy after changing it on Vercel), Next.js rewrites `/v1/:path*` to `${BACKEND_URL}/v1/:path*`. For example, with `BACKEND_URL=https://your-tunnel.example`:
+`BACKEND_URL` is read **at build time** (redeploy after changing it on Vercel, or pass `--build-arg BACKEND_URL=...` for Docker builds). It is inlined into client bundles (exposed to the browser — do not put secrets in it) and used in two ways:
 
-`https://your-app.vercel.app/v1/auth/callback?...` → `https://your-tunnel.example/v1/auth/callback?...`
+1. **API/SSE base URL fallback** (`lib/env.ts`): when `NEXT_PUBLIC_API_BASE` and `NEXT_PUBLIC_SSE_BASE` are empty, `API_BASE` and `SSE_BASE` resolve to `BACKEND_URL` (only falling back to `http://localhost:8080` when `BACKEND_URL` is also empty). In this case the browser calls `BACKEND_URL` **directly**, not through the proxy — so backend CORS must allow the frontend origin and cookies must work cross-origin (`SameSite=None; Secure`). Note that local `.env` / `.env.local` files set `NEXT_PUBLIC_API_BASE=http://localhost:8080`, which takes precedence until cleared.
+2. **Server-side proxy rewrite**: Next.js rewrites `/v1/:path*` to `${BACKEND_URL}/v1/:path*`. For example, with `BACKEND_URL=https://your-tunnel.example`:
 
-This is a server-side proxy, not a browser redirect — the URL stays on the frontend domain. Notes:
+   `https://your-app.vercel.app/v1/auth/callback?...` → `https://your-tunnel.example/v1/auth/callback?...`
 
-- The browser still calls `NEXT_PUBLIC_API_BASE` / `NEXT_PUBLIC_SSE_BASE` by default. To send browser requests through the proxy, point those at the frontend's own origin (e.g. `https://your-app.vercel.app`) or a value that resolves to relative `/v1` URLs. Leaving them unset falls back to `http://localhost:8080`.
-- Keep OAuth login and callback on the **same origin** (`/v1/auth/login` and `/v1/auth/callback` both via `vercel.app`, or both direct to the tunnel), otherwise the OAuth `state` cookie set at login is missing at callback.
-- In Docker builds, `BACKEND_URL` must also be passed as a build `ARG`/`ENV` before `npm run build` (like the `NEXT_PUBLIC_*` vars in `Dockerfile`).
+   This is a server-side proxy, not a browser redirect — the browser URL stays on the frontend domain. It only applies to requests that actually hit the Next.js server's `/v1/*` (e.g. GitHub OAuth callback pointed at `https://your-app.vercel.app/v1/auth/callback`). Keep OAuth login and callback on the **same origin**, otherwise the OAuth `state` cookie set at login is missing at callback.
 
 When Turnstile is configured, login submits a native POST form to `/v1/auth/login` with `cf-turnstile-response`. Starting a run sends the token in the `CF-Turnstile-Response` header.
 
