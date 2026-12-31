@@ -7,6 +7,12 @@ const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const nextConfig = {
   reactStrictMode: true,
   output: "standalone",
+  // Forward /v1/* to the backend. Read at build time.
+  async rewrites() {
+    const backend = process.env.BACKEND_URL?.replace(/\/+$/, "");
+    if (!backend) return [];
+    return [{ source: "/v1/:path*", destination: `${backend}/v1/:path*` }];
+  },
   images: {
     remotePatterns: [
       {
