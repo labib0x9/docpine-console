@@ -14,8 +14,8 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Environment
 
-- `NEXT_PUBLIC_API_BASE`: Docpine API base URL (fallback: `BACKEND_URL`, then `http://localhost:8080`)
-- `NEXT_PUBLIC_SSE_BASE`: SSE base URL (fallback: `NEXT_PUBLIC_API_BASE`, then `BACKEND_URL`, then `http://localhost:8080`)
+- `NEXT_PUBLIC_API_BASE`: Docpine API base URL (fallback: `BACKEND_URL`, then `http://localhost:8080`), set to `/` when deploying to vercel.
+- `NEXT_PUBLIC_SSE_BASE`: SSE base URL (fallback: `NEXT_PUBLIC_API_BASE`, then `BACKEND_URL`, then `http://localhost:8080`), set to `/` when deploying to vercel.
 - `NEXT_PUBLIC_TURNSTILE_SITE_KEY`: optional Cloudflare Turnstile site key; the widget and run verification are disabled when empty
 - `BACKEND_URL`: optional backend origin (e.g. `https://your-tunnel.example` — origin only, no `/v1` or trailing slash). Used as fallback for `NEXT_PUBLIC_API_BASE` and `NEXT_PUBLIC_SSE_BASE` when they are empty, and for the `/v1/*` proxy rewrite below.
 

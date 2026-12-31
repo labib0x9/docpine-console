@@ -51,10 +51,6 @@ export type CreateRunRequest = {
   github_repo: string;
 };
 
-export type HealthResponse = {
-  status: string;
-};
-
 export type ApiErrorResponse = {
   error: string;
 };

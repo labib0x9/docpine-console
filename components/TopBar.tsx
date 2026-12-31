@@ -1,11 +1,10 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useState } from "react";
 import Image from "next/image";
-import { LogOut, Activity, Menu, GitBranch } from "lucide-react";
+import { LogOut, Menu, GitBranch } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { useToast } from "./Toast";
-import { api } from "@/lib/api";
 
 interface TopBarProps {
   title?: string;
@@ -15,27 +14,7 @@ interface TopBarProps {
 export function TopBar({ title = "Console", onToggleSidebar }: TopBarProps) {
   const { user, logout } = useAuth();
   const { success } = useToast();
-  const [health, setHealth] = useState<"ok" | "error" | "checking">("checking");
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-
-  const checkHealth = useCallback(async () => {
-    try {
-      const res = await api.getHealth();
-      if (res && res.status === "ok") {
-        setHealth("ok");
-      } else {
-        setHealth("error");
-      }
-    } catch {
-      setHealth("error");
-    }
-  }, []);
-
-  useEffect(() => {
-    checkHealth();
-    const interval = setInterval(checkHealth, 30000);
-    return () => clearInterval(interval);
-  }, [checkHealth]);
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -65,36 +44,6 @@ export function TopBar({ title = "Console", onToggleSidebar }: TopBarProps) {
       </div>
 
       <div className="flex items-center gap-4">
-        {/* Backend health status badge */}
-        <div
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono border transition-colors cursor-pointer"
-          title={`Backend API Health: ${health}`}
-          onClick={checkHealth}
-        >
-          {health === "ok" ? (
-            <>
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-emerald-400 text-[11px] font-medium hidden sm:inline">
-                API Online
-              </span>
-            </>
-          ) : health === "error" ? (
-            <>
-              <span className="w-2 h-2 rounded-full bg-red-500" />
-              <span className="text-red-400 text-[11px] font-medium hidden sm:inline">
-                API Offline
-              </span>
-            </>
-          ) : (
-            <>
-              <Activity className="w-3 h-3 text-zinc-400 animate-spin" />
-              <span className="text-zinc-400 text-[11px] font-medium hidden sm:inline">
-                Checking
-              </span>
-            </>
-          )}
-        </div>
-
         {/* User profile & Logout */}
         {user ? (
           <div className="flex items-center gap-3 pl-2 border-l border-zinc-800">

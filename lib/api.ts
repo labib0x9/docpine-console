@@ -7,7 +7,6 @@ import type {
   RepoResponse,
   RepoRequest,
   CreateRunRequest,
-  HealthResponse,
   ApiErrorResponse,
 } from "./types";
 
@@ -159,12 +158,5 @@ export const api = {
    */
   async getRunResult(labId: number, runId: number): Promise<LabResult> {
     return request<LabResult>(`/v1/labs/${labId}/runs/${runId}/result`);
-  },
-
-  /**
-   * Liveness probe / backend health.
-   */
-  async getHealth(): Promise<HealthResponse> {
-    return request<HealthResponse>("/healthz");
   },
 };
