@@ -1,16 +1,14 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { GitBranch, Terminal, ShieldCheck, Cpu, Radio } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
-import { TurnstileWidget } from "@/components/TurnstileWidget";
-import { API_BASE, IS_TURNSTILE_ENABLED } from "@/lib/env";
+import { API_BASE } from "@/lib/env";
 
 export default function LoginPage() {
   const { user, loading } = useAuth();
   const router = useRouter();
-  const [turnstileToken, setTurnstileToken] = useState<string>("");
 
   useEffect(() => {
     if (!loading && user) {
@@ -57,39 +55,16 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {/* Turnstile / OAuth Form */}
-          {IS_TURNSTILE_ENABLED ? (
-            <form
-              action={`${API_BASE}/v1/auth/login`}
-              method="POST"
-              className="space-y-4"
+          {/* OAuth Login */}
+          <div className="space-y-4">
+            <a
+              href={`${API_BASE}/v1/auth/login`}
+              className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl bg-zinc-100 hover:bg-white text-zinc-900 font-medium text-sm transition-all shadow-lg shadow-white/5 group"
             >
-              <TurnstileWidget
-                name="cf-turnstile-response"
-                onVerify={(tok) => setTurnstileToken(tok)}
-                onExpire={() => setTurnstileToken("")}
-              />
-
-              <button
-                type="submit"
-                disabled={!turnstileToken}
-                className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl bg-zinc-100 hover:bg-white text-zinc-900 font-medium text-sm transition-all shadow-lg shadow-white/5 disabled:opacity-50 disabled:cursor-not-allowed group"
-              >
-                <GitBranch className="w-4 h-4 text-zinc-900 group-hover:scale-110 transition-transform" />
-                <span>Sign in with GitHub</span>
-              </button>
-            </form>
-          ) : (
-            <div className="space-y-4">
-              <a
-                href={`${API_BASE}/v1/auth/login`}
-                className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl bg-zinc-100 hover:bg-white text-zinc-900 font-medium text-sm transition-all shadow-lg shadow-white/5 group"
-              >
-                <GitBranch className="w-4 h-4 text-zinc-900 group-hover:scale-110 transition-transform" />
-                <span>Sign in with GitHub</span>
-              </a>
-            </div>
-          )}
+              <GitBranch className="w-4 h-4 text-zinc-900 group-hover:scale-110 transition-transform" />
+              <span>Sign in with GitHub</span>
+            </a>
+          </div>
 
           {/* Feature checklist */}
           <div className="mt-8 pt-6 border-t border-zinc-800/80 space-y-2.5">

@@ -120,21 +120,11 @@ export const api = {
   /**
    * Create and enqueue a lab run.
    */
-  async createRun(
-    labId: number,
-    githubRepo: string,
-    turnstileToken?: string
-  ): Promise<LabRun> {
+  async createRun(labId: number, githubRepo: string): Promise<LabRun> {
     const payload: CreateRunRequest = { github_repo: githubRepo };
-    const headers: Record<string, string> = {};
-
-    if (turnstileToken) {
-      headers["CF-Turnstile-Response"] = turnstileToken;
-    }
 
     return request<LabRun>(`/v1/labs/${labId}/runs`, {
       method: "POST",
-      headers,
       body: JSON.stringify(payload),
     });
   },

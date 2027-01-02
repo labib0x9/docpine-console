@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useRef } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -15,13 +15,11 @@ import {
   Clock,
 } from "lucide-react";
 import { ConsoleShell } from "@/components/ConsoleShell";
-import { TurnstileWidget, TurnstileWidgetRef } from "@/components/TurnstileWidget";
 import { RunTable } from "@/components/RunTable";
 import { ApiError } from "@/components/ApiError";
 import { useToast } from "@/components/Toast";
 import { api, ApiError as ApiErrorClass } from "@/lib/api";
 import { isValidGithubRepo, formatDate } from "@/lib/format";
-import { IS_TURNSTILE_ENABLED } from "@/lib/env";
 import type { Lab, LabRun } from "@/lib/types";
 
 export default function LabDetailPage() {
@@ -37,10 +35,6 @@ export default function LabDetailPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
-
-  // Turnstile state
-  const [turnstileToken, setTurnstileToken] = useState<string>("");
-  const turnstileRef = useRef<TurnstileWidgetRef>(null);
 
   const loadLabData = useCallback(async () => {
     if (!labId || isNaN(labId)) return;
@@ -97,16 +91,11 @@ export default function LabDetailPage() {
       return;
     }
 
-    if (IS_TURNSTILE_ENABLED && !turnstileToken) {
-      setSubmitError("Please complete the security check before starting a run.");
-      return;
-    }
-
     setSubmitting(true);
     setSubmitError(null);
 
     try {
-      const run = await api.createRun(lab.id, trimmed, turnstileToken || undefined);
+      const run = await api.createRun(lab.id, trimmed);
       success(`Run #${run.id} started successfully!`);
       // Navigate to /runs/[runID]?labId=[id]
       router.push(`/runs/${run.id}?labId=${lab.id}`);
@@ -114,11 +103,6 @@ export default function LabDetailPage() {
       let msg = "Failed to start run.";
       if (err instanceof ApiErrorClass) {
         msg = err.apiError;
-        if (err.status === 428) {
-          msg = "Security verification required. Please complete the Turnstile widget below.";
-          turnstileRef.current?.reset();
-          setTurnstileToken("");
-        }
       } else if (err instanceof Error) {
         msg = err.message;
       }
@@ -281,24 +265,6 @@ export default function LabDetailPage() {
               </p>
             </div>
 
-            {/* Turnstile verification widget if enabled */}
-            {IS_TURNSTILE_ENABLED && (
-              <div className="pt-2">
-                <TurnstileWidget
-                  ref={turnstileRef}
-                  onVerify={(tok) => {
-                    setTurnstileToken(tok);
-                    setSubmitError(null);
-                  }}
-                  onExpire={() => setTurnstileToken("")}
-                  onError={() => {
-                    setTurnstileToken("");
-                    setSubmitError("Turnstile verification failed. Please try again.");
-                  }}
-                />
-              </div>
-            )}
-
             {/* Submit error display */}
             {submitError && (
               <div className="flex items-center gap-2 p-3 bg-red-950/30 border border-red-900/50 rounded-lg text-xs font-mono text-red-300">
@@ -310,12 +276,7 @@ export default function LabDetailPage() {
             <div className="pt-2 flex justify-end">
               <button
                 type="submit"
-                disabled={
-                  submitting ||
-                  !repo.trim() ||
-                  !isValidRepo ||
-                  (IS_TURNSTILE_ENABLED && !turnstileToken)
-                }
+                disabled={submitting || !repo.trim() || !isValidRepo}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium text-xs bg-emerald-500 hover:bg-emerald-400 text-zinc-950 transition-all shadow-lg shadow-emerald-950/40 disabled:opacity-50 disabled:cursor-not-allowed font-mono"
               >
                 {submitting ? (

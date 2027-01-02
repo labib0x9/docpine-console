@@ -46,20 +46,14 @@ paths:
     post:
       tags:
         - Auth
-      operationId: loginWithTurnstile
-      summary: Start GitHub OAuth with Turnstile verification
-      parameters:
-        - $ref: "#/components/parameters/TurnstileToken"
+      operationId: loginPost
+      summary: Start GitHub OAuth using POST
       responses:
         "302":
           description: Redirect to GitHub authorization
           headers:
             Location:
               $ref: "#/components/headers/Location"
-        "400":
-          $ref: "#/components/responses/TurnstileFailed"
-        "428":
-          $ref: "#/components/responses/TurnstileRequired"
         "500":
           $ref: "#/components/responses/InternalError"
   /v1/auth/callback:
@@ -244,11 +238,8 @@ paths:
         - Runs
       operationId: createRun
       summary: Create and enqueue a lab run
-      description: The token may also be sent as `cf-turnstile-response` in the query string or form body when Turnstile is enabled.
       security:
         - cookieAuth: []
-      parameters:
-        - $ref: "#/components/parameters/TurnstileToken"
       requestBody:
         required: true
         content:
@@ -268,8 +259,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
-        "428":
-          $ref: "#/components/responses/TurnstileRequired"
         "500":
           $ref: "#/components/responses/InternalError"
     get:
@@ -416,13 +405,6 @@ components:
         type: integer
         format: int64
         minimum: 1
-    TurnstileToken:
-      name: CF-Turnstile-Response
-      in: header
-      required: false
-      description: Cloudflare Turnstile token; required only when `TURNSTILE_SECRET` is configured.
-      schema:
-        type: string
   headers:
     Location:
       description: Redirect target
@@ -443,18 +425,6 @@ components:
             $ref: "#/components/schemas/Error"
     NotFound:
       description: Resource not found or not owned by the caller
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Error"
-    TurnstileRequired:
-      description: Turnstile token is required
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Error"
-    TurnstileFailed:
-      description: Turnstile verification failed
       content:
         application/json:
           schema:

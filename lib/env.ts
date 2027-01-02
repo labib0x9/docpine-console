@@ -19,8 +19,3 @@ export const SSE_BASE = trimSlash(
     BACKEND_URL ||
     "http://localhost:8080"
 );
-
-export const TURNSTILE_SITE_KEY =
-  process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || "";
-
-export const IS_TURNSTILE_ENABLED = Boolean(TURNSTILE_SITE_KEY);

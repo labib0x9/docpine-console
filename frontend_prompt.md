@@ -9,7 +9,7 @@ Treat [`openapi.yaml`](openapi.yaml) as the API contract and [`docs/architecture
 Build a Next.js application with these routes:
 
 - `/` — dashboard: auth guard, current user, saved repository status, labs, recent runs.
-- `/login` — GitHub login page with optional Cloudflare Turnstile widget.
+- `/login` — GitHub login page.
 - `/labs` — list available labs.
 - `/labs/[id]` — lab detail, repository input, start-run action.
 - `/runs` — run history, grouped or filtered by lab.
@@ -34,10 +34,9 @@ Environment variables:
 ```dotenv
 NEXT_PUBLIC_API_BASE=http://localhost:8080
 NEXT_PUBLIC_SSE_BASE=http://localhost:8080
-NEXT_PUBLIC_TURNSTILE_SITE_KEY=
 ```
 
-If `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is empty, skip Turnstile entirely. Never request or expose `TURNSTILE_SECRET` or `COOKIE_SECRET` in the frontend.
+Never request or expose `COOKIE_SECRET` or other server secrets in the frontend.
 
 ## Auth flow
 
@@ -50,8 +49,7 @@ The backend owns GitHub OAuth and sets an HttpOnly `session` cookie. The fronten
 
 Login behavior:
 
-- When Turnstile is disabled, render a link to `GET {NEXT_PUBLIC_API_BASE}/v1/auth/login`.
-- When Turnstile is enabled, render a native HTML form that POSTs to `{NEXT_PUBLIC_API_BASE}/v1/auth/login` with a hidden `cf-turnstile-response` field. Use a real form navigation so the GitHub redirect works; do not use `fetch` for login navigation.
+- Render a link to `GET {NEXT_PUBLIC_API_BASE}/v1/auth/login`. Use a real browser navigation so the GitHub redirect works; do not use `fetch` for login navigation.
 - After callback, the backend redirects to `/`; the frontend re-fetches `/v1/me`.
 
 Handle global `401` responses by redirecting to `/login`.
@@ -81,18 +79,11 @@ Create-run requests must send:
 { "github_repo": "owner/repo" }
 ```
 
-and, when Turnstile is enabled, header:
-
-```text
-CF-Turnstile-Response: <token>
-```
-
 Map these errors visibly:
 
 - `400` — validation or invalid repository.
 - `401` — redirect to login.
 - `404` — not found or not owned by the user.
-- `428` — Turnstile token missing; re-render widget.
 - `500`/`502` — generic error with retry action.
 
 ## TypeScript models
@@ -171,7 +162,7 @@ Implementation details:
 - Keep output append-only and auto-scroll only when the user is already near the bottom.
 - Close `EventSource` on unmount, terminal events, or navigation.
 - Add reconnect/backoff UI if the stream errors before a terminal event.
-- SSE uses cookies, not custom headers; Turnstile is only required when creating the run.
+- SSE uses cookies, not custom headers.
 - Fetch `GET /v1/labs/{id}/runs/{runID}/result` after a terminal event to reconcile final persisted output.
 
 ## UI requirements
@@ -207,7 +198,7 @@ Lab detail:
 - Repository field pre-filled from `GET /v1/me/repo`.
 - Validate input client-side but accept the backend's normalized forms: `owner/repo`, `github.com/owner/repo`, HTTPS URLs, and `git@github.com:owner/repo.git`.
 - Start-run button calls `POST /v1/labs/{id}/runs`, then navigates to `/runs/[runID]`.
-- Disable the button while submitting and show Turnstile errors inline.
+- Disable the button while submitting and show request errors inline.
 
 Runs list:
 
@@ -229,20 +220,6 @@ Settings:
 - Show profile fields from `/v1/me`.
 - Repository form using `GET/PUT /v1/me/repo`.
 - Show which vars are public/client-side and warn against pasting secrets.
-
-## Turnstile integration
-
-If `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is set:
-
-- Load the Cloudflare Turnstile script once.
-- Render a widget on `/login` and on each lab detail page before starting a run.
-- Store only the short-lived token in component state.
-- Include the token as:
-  - hidden form field `cf-turnstile-response` for login navigation.
-  - `CF-Turnstile-Response` header for create-run fetch.
-- On `428`, reset the widget and ask the user to retry.
-
-If the key is empty, hide all Turnstile UI and omit the token.
 
 ## Suggested structure
 
@@ -267,7 +244,6 @@ components/
   RunTable.tsx
   RunTerminal.tsx
   RepoForm.tsx
-  TurnstileWidget.tsx
 lib/
   api.ts
   types.ts
@@ -283,7 +259,6 @@ lib/
 - No frontend code imports server packages or tries to read Postgres, RabbitMQ, Docker, or secrets.
 - No hardcoded API URL outside `lib/env.ts`.
 - All requests use the exact paths in `openapi.yaml`.
-- The UI still works when Turnstile is disabled.
 - The app never uses WebSockets.
 - 401 responses consistently redirect to `/login`.
 - SSE is closed cleanly on terminal events and unmount.
@@ -293,7 +268,7 @@ lib/
 1. Scaffold Next.js + TypeScript + build config and base layout.
 2. Add env helpers, typed models, and API client with error handling.
 3. Add `AuthProvider` and route guard using `/v1/me`.
-4. Build `/login` with Turnstile-aware native form submission.
+4. Build `/login` with a link to the backend OAuth login route.
 5. Build console shell, dashboard, settings, labs, lab detail.
 6. Build runs list and run detail with `RunTerminal`.
 7. Implement SSE event handling, replay clearing, terminal close, and result reconciliation.

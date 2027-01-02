@@ -1,5 +1,5 @@
 import React from "react";
-import { AlertCircle, RotateCcw, ShieldAlert, FileQuestion } from "lucide-react";
+import { AlertCircle, RotateCcw, FileQuestion } from "lucide-react";
 import { ApiError as ApiErrorClass } from "@/lib/api";
 
 interface ApiErrorProps {
@@ -39,12 +39,6 @@ export function ApiError({ error, onRetry, className = "" }: ApiErrorProps) {
       message || "The requested resource was not found or is not owned by your account.";
     Icon = FileQuestion;
     showRetry = false;
-  } else if (status === 428) {
-    title = "Security Verification Required";
-    explanation =
-      "Cloudflare Turnstile token is missing or expired. Please verify and retry.";
-    Icon = ShieldAlert;
-    showRetry = true;
   } else if (status === 500 || status === 502) {
     title = "Server Error";
     explanation =

@@ -15,12 +15,7 @@ import { ConsoleShell } from "@/components/ConsoleShell";
 import { useAuth } from "@/components/AuthProvider";
 import { RepoForm } from "@/components/RepoForm";
 import { formatDate } from "@/lib/format";
-import {
-  API_BASE,
-  SSE_BASE,
-  IS_TURNSTILE_ENABLED,
-  TURNSTILE_SITE_KEY,
-} from "@/lib/env";
+import { API_BASE, SSE_BASE } from "@/lib/env";
 
 export default function SettingsPage() {
   const { user } = useAuth();
@@ -160,15 +155,6 @@ export default function SettingsPage() {
                 <span className="text-zinc-400">NEXT_PUBLIC_SSE_BASE</span>
                 <span className="text-zinc-200">{SSE_BASE}</span>
               </div>
-
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-lg bg-zinc-950 border border-zinc-800/80 gap-1">
-                <span className="text-zinc-400">NEXT_PUBLIC_TURNSTILE_SITE_KEY</span>
-                <span className="text-zinc-200">
-                  {IS_TURNSTILE_ENABLED
-                    ? `${TURNSTILE_SITE_KEY.slice(0, 8)}... (${TURNSTILE_SITE_KEY.length} chars)`
-                    : "Not configured (Turnstile disabled)"}
-                </span>
-              </div>
             </div>
 
             {/* Warning against pasting secrets */}
@@ -181,8 +167,7 @@ export default function SettingsPage() {
                 <p>
                   Only variables prefixed with <code className="text-amber-300">NEXT_PUBLIC_*</code> are
                   embedded in client-side bundles. Never request, provide, or paste backend secrets
-                  such as <code className="text-amber-300">COOKIE_SECRET</code>,{" "}
-                  <code className="text-amber-300">TURNSTILE_SECRET</code>, or OAuth client secrets into the frontend.
+                  such as <code className="text-amber-300">COOKIE_SECRET</code> or OAuth client secrets into the frontend.
                 </p>
               </div>
             </div>
