@@ -127,17 +127,6 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
           })}
         </nav>
 
-        {/* System info / Footer */}
-        <div className="p-3 border-t border-zinc-800 text-[11px] text-zinc-500 font-mono">
-          <div className="flex items-center justify-between px-2 py-1">
-            <span>Protocol</span>
-            <span className="text-zinc-400">SSE / REST</span>
-          </div>
-          <div className="flex items-center justify-between px-2 py-1">
-            <span>Container Isolation</span>
-            <span className="text-emerald-500">Active</span>
-          </div>
-        </div>
       </aside>
     </>
   );

@@ -104,9 +104,6 @@ export default function DashboardPage() {
                   Active
                 </span>
               </div>
-              <p className="mt-1 text-xs text-zinc-400 font-mono">
-                GitHub ID: {user?.github_id} &bull; Account #{user?.id}
-              </p>
             </div>
           </div>
 
